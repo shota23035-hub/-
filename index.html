@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>「川崎＝工業、横浜＝都会」は半分だけ正しい。</title>
+  <meta name="description" content="SSDSE-A-2026を用い、横浜市と川崎市に対するイメージを単独世帯・外国人人口・産業構成・飲食店のデータで検証するD3.js可視化。" />
+  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+  <style>
+    :root{
+      --bg:#f5f3ef;
+      --paper:#fffdf9;
+      --ink:#17181c;
+      --muted:#666b75;
+      --line:#dedbd4;
+      --yoko:#2156d7;
+      --yoko-soft:#e9efff;
+      --kawa:#d33b32;
+      --kawa-soft:#fff0ed;
+      --gold:#c58d1c;
+      --dark:#151820;
+      --shadow:0 18px 50px rgba(30,32,40,.08);
+    }
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth}
+    body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Hiragino Sans","Yu Gothic UI","Yu Gothic",Meiryo,sans-serif;line-height:1.7}
+    button{font:inherit}
+    main{max-width:1140px;margin:0 auto;padding:30px 20px 72px}
+    .hero{position:relative;overflow:hidden;background:var(--paper);border:1px solid var(--line);border-radius:30px;padding:44px 46px 38px;box-shadow:var(--shadow)}
+    .hero::before,.hero::after{content:"";position:absolute;border-radius:999px;filter:blur(2px);opacity:.12;pointer-events:none}
+    .hero::before{width:360px;height:360px;background:var(--yoko);right:-130px;top:-190px}
+    .hero::after{width:300px;height:300px;background:var(--kawa);left:-150px;bottom:-210px}
+    .eyebrow{position:relative;font-size:12px;font-weight:800;letter-spacing:.18em;color:#565b65;margin-bottom:10px}
+    h1{position:relative;font-size:clamp(31px,5vw,58px);line-height:1.15;letter-spacing:-.045em;margin:0 0 18px;max-width:1010px}
+    .lead{position:relative;max-width:900px;margin:0;color:#4d525c;font-size:16px}
+    .claim-mark{background:linear-gradient(transparent 62%,#ffe9a8 62%);padding:0 .06em}
+    .meta{position:relative;display:flex;gap:9px;flex-wrap:wrap;margin-top:24px}
+    .chip{font-size:12px;color:#4e535d;padding:6px 11px;border:1px solid #dfddd8;background:#fff;border-radius:999px}
+
+    .versus{display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:stretch;margin:20px 0}
+    .city-card{background:var(--paper);border:1px solid var(--line);border-radius:24px;padding:24px;box-shadow:0 9px 28px rgba(30,32,40,.045)}
+    .city-card.yoko{border-top:5px solid var(--yoko)}
+    .city-card.kawa{border-top:5px solid var(--kawa)}
+    .city-en{font-size:11px;font-weight:850;letter-spacing:.18em;color:var(--muted)}
+    .city-name{font-size:31px;font-weight:850;letter-spacing:-.04em;line-height:1.2;margin:3px 0 8px}
+    .city-card p{font-size:14px;color:#5f6470;margin:0}
+    .vs{align-self:center;font-weight:950;font-size:26px;letter-spacing:.05em;color:#8a8e97}
+
+    .predict{background:var(--dark);color:#fff;border-radius:25px;padding:28px 30px;margin:20px 0}
+    .predict-grid{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+    .predict h2{font-size:22px;margin:0 0 5px}.predict p{margin:0;color:#bfc5cf;font-size:14px}
+    .predict-buttons{display:flex;gap:8px;flex-wrap:wrap}
+    .predict button{border:1px solid #3c414d;background:#232730;color:#fff;border-radius:12px;padding:9px 14px;cursor:pointer;font-weight:700;transition:.18s}
+    .predict button:hover{transform:translateY(-1px);border-color:#6e7480}
+    .predict button.active[data-pick="横浜市"]{background:var(--yoko);border-color:var(--yoko)}
+    .predict button.active[data-pick="川崎市"]{background:var(--kawa);border-color:var(--kawa)}
+    .predict button.active[data-pick="単純に決められない"]{background:#7b5c14;border-color:#7b5c14}
+    #predictionResult{margin-top:13px;font-size:13px;color:#d8dce4;min-height:1.6em}
+
+    .card{background:var(--paper);border:1px solid var(--line);border-radius:26px;padding:27px 29px;margin-top:18px;box-shadow:0 10px 32px rgba(30,32,40,.05)}
+    .card-head{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;flex-wrap:wrap;margin-bottom:16px}
+    h2{font-size:24px;line-height:1.35;letter-spacing:-.025em;margin:0}
+    .sub{font-size:13px;color:var(--muted);margin-top:4px}
+    .seg{display:flex;gap:5px;padding:4px;background:#f0eee9;border:1px solid #e1ded7;border-radius:13px}
+    .seg button{border:0;border-radius:9px;background:transparent;color:#656a73;font-size:12px;font-weight:750;padding:7px 11px;cursor:pointer}
+    .seg button.active{background:#fff;color:#20232a;box-shadow:0 2px 8px rgba(40,42,48,.08)}
+    .explain-band{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+    .explain-band div{background:#f7f5f1;border-radius:15px;padding:12px 14px;font-size:12px;color:#5d626c}
+    .explain-band strong{display:block;color:#22252b;font-size:13px;margin-bottom:1px}
+    .chart-wrap{position:relative;width:100%;min-height:440px}
+    svg{display:block;width:100%;height:auto;overflow:visible}
+    .axis text{fill:#737884;font-size:11px}.axis line,.axis path{stroke:#d4d1ca}.parity{stroke:#898e97;stroke-width:1.5;stroke-dasharray:5 5}.row-guide{stroke:#eeeae3}
+    .metric-label{fill:#22252b;font-weight:750;font-size:13px}.metric-note{fill:#777c86;font-size:10px}
+    .ratio-label{font-size:11px;font-weight:800}
+    .tooltip{position:absolute;z-index:10;pointer-events:none;opacity:0;background:rgba(20,22,27,.96);color:#fff;padding:11px 13px;border-radius:12px;font-size:12px;box-shadow:0 10px 30px rgba(0,0,0,.2);min-width:240px;transform:translate(-50%,-110%)}
+    .tooltip .tt-title{font-weight:850;font-size:13px;margin-bottom:4px}.tooltip .tt-grid{display:grid;grid-template-columns:1fr auto;gap:2px 12px;color:#dde1e8}.tooltip .tt-note{margin-top:6px;color:#aeb5c0;font-size:10px}
+
+    .result-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:13px;margin-top:8px}
+    .metric-card{border:1px solid #e2ded7;border-radius:18px;padding:17px 18px;background:#fff;position:relative;overflow:hidden}
+    .metric-card::after{content:"";position:absolute;right:-38px;top:-45px;width:100px;height:100px;border-radius:50%;opacity:.07;background:currentColor}
+    .metric-card.kawa-win{color:var(--kawa)}.metric-card.yoko-win{color:var(--yoko)}
+    .metric-card .round{font-size:10px;font-weight:850;letter-spacing:.13em;opacity:.7}.metric-card h3{font-size:17px;margin:3px 0 10px;color:#1c1f25}
+    .city-values{display:grid;grid-template-columns:1fr 1fr;gap:8px}.city-value{background:#f7f5f1;border-radius:12px;padding:10px 11px}.city-value .n{font-size:11px;color:#777b84}.city-value .v{font-size:18px;font-weight:850;letter-spacing:-.02em;color:#202329}.winner{margin-top:9px;font-size:11px;font-weight:850}
+
+    .verdict{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}
+    .verdict-box{border-radius:25px;padding:27px 28px}
+    .verdict-box.dark{background:#181b22;color:#fff}.verdict-box.light{background:#fff7df;border:1px solid #ecd9a8}
+    .verdict-box .tag{font-size:11px;font-weight:850;letter-spacing:.13em;margin-bottom:8px;opacity:.72}
+    .verdict-box h2{margin-bottom:10px}.verdict-box p{margin:0;font-size:14px}.dark p{color:#c9ced7}.light p{color:#5c5137}
+    .scoreline{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}.scorepill{border-radius:999px;padding:6px 10px;font-size:11px;font-weight:750}.dark .scorepill{background:#2b303a;color:#e4e8ef}.light .scorepill{background:#fff;color:#6c5720;border:1px solid #ead59d}
+
+    .method details{border-top:1px solid #e5e1da;padding:13px 0}.method details:first-child{border-top:0}.method summary{cursor:pointer;font-weight:750;font-size:14px}.method p,.method li{font-size:12px;color:#666b75}.method ul{margin:8px 0 0;padding-left:20px}.method code{font-size:11px;background:#f1efeb;padding:2px 5px;border-radius:5px;color:#343840}
+    .source-table{width:100%;border-collapse:collapse;margin-top:9px;font-size:11px}.source-table th,.source-table td{text-align:left;padding:8px;border-bottom:1px solid #ebe7e0;vertical-align:top}.source-table th{color:#545963}.source-table td{color:#737883}
+    .error{display:none;background:#fff1f0;border:1px solid #f3c7c4;color:#8c2922;border-radius:16px;padding:14px 16px;margin-top:12px;font-size:13px}
+    footer{font-size:11px;color:#777c85;margin-top:22px;padding:0 4px}footer a{color:#4c5361}
+
+    @media(max-width:800px){
+      main{padding:18px 11px 50px}.hero{padding:31px 23px;border-radius:23px}.versus{grid-template-columns:1fr}.vs{text-align:center}.predict{padding:23px 20px}.card{padding:22px 15px}.explain-band{grid-template-columns:1fr}.result-grid,.verdict{grid-template-columns:1fr}.chart-wrap{min-height:390px}.city-name{font-size:27px}
+    }
+  </style>
+</head>
+<body>
+<main>
+  <section class="hero">
+    <div class="eyebrow">KANAGAWA BIAS BATTLE · SSDSE × D3.js</div>
+    <h1>「川崎＝工業、横浜＝都会」は<span class="claim-mark">半分だけ正しい</span>。川崎は製造業比率だけでなく、単独世帯率・外国人人口率・情報通信業比率でも横浜を上回る。</h1>
+    <p class="lead">神奈川県の2大都市を「イメージ」ではなく同じ物差しで比較する。市の規模が違うため、単純な人数ではなく人口・世帯・従業者に対する比率へ直して検証した。</p>
+    <div class="meta">
+      <span class="chip">地域：横浜市 vs 川崎市</span>
+      <span class="chip">問いの目的：常識・偏見から自由になるため</span>
+      <span class="chip">データ：SSDSE-A-2026</span>
+      <span class="chip">D3.js：比率チャート＋フィルタ＋ツールチップ</span>
+    </div>
+  </section>
+
+  <section class="versus" aria-label="比較する2都市">
+    <article class="city-card yoko">
+      <div class="city-en">YOKOHAMA</div>
+      <div class="city-name">横浜市</div>
+      <p>港・観光・国際都市という印象が強い。今回の仮説では「都会っぽい指標は横浜が優勢」と予想してみる。</p>
+    </article>
+    <div class="vs">VS</div>
+    <article class="city-card kawa">
+      <div class="city-en">KAWASAKI</div>
+      <div class="city-name">川崎市</div>
+      <p>京浜工業地帯のイメージが強い。今回の仮説では「工業の強さは川崎、それ以外は横浜」と予想してみる。</p>
+    </article>
+  </section>
+
+  <section class="predict">
+    <div class="predict-grid">
+      <div>
+        <h2>データを見る前に、あなたの予想は？</h2>
+        <p>「より都会的な暮らし・産業の特徴が強い」と感じる方を選んでください。</p>
+      </div>
+      <div class="predict-buttons" aria-label="予想を選択">
+        <button type="button" data-pick="横浜市">横浜市</button>
+        <button type="button" data-pick="川崎市">川崎市</button>
+        <button type="button" data-pick="単純に決められない">単純に決められない</button>
+      </div>
+    </div>
+    <div id="predictionResult"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2>川崎は横浜の何倍？</h2>
+        <div class="sub">中央の「100」が同じ水準。右ほど川崎が高く、左ほど横浜が高い。点に触れると元データと計算式を確認できます。</div>
+      </div>
+      <div class="seg" role="group" aria-label="指標フィルタ">
+        <button type="button" class="active" data-filter="all">すべて</button>
+        <button type="button" data-filter="life">暮らし</button>
+        <button type="button" data-filter="industry">産業</button>
+      </div>
+    </div>
+    <div class="explain-band">
+      <div><strong>人数では比べない</strong>横浜は人口規模が約2.5倍。比率へ直して公平に比較する。</div>
+      <div><strong>100 = 同じ</strong>例：120なら、川崎の指標値が横浜の1.2倍。</div>
+      <div><strong>「都会」を断定しない</strong>複数の特徴を並べ、最初のイメージが単純化しすぎていないかを見る。</div>
+    </div>
+    <div id="ratioChart" class="chart-wrap"><div class="tooltip"></div></div>
+    <div id="loadError" class="error">データを読み込めませんでした。VS Codeでは <strong>Live Server（Go Live）</strong> から開き、<code>data/ssdse_yokohama_kawasaki.csv</code> が index.html と同じフォルダ内にあることを確認してください。</div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2>5ラウンドで元の数字を確認</h2>
+        <div class="sub">各カードはD3.jsでCSVから自動生成しています。市の大きさを補正した値で勝敗を表示します。</div>
+      </div>
+    </div>
+    <div id="metricCards" class="result-grid"></div>
+  </section>
+
+  <section class="verdict">
+    <article class="verdict-box dark">
+      <div class="tag">BIAS CHECK 01</div>
+      <h2>「川崎＝工業」は、かなり当たっている</h2>
+      <p>民営事業所の従業者に占める製造業の割合は、川崎12.5%に対して横浜8.1%。川崎の方が約1.54倍高く、工業都市というイメージにはデータ上の根拠がある。</p>
+      <div class="scoreline"><span class="scorepill">川崎 12.5%</span><span class="scorepill">横浜 8.1%</span></div>
+    </article>
+    <article class="verdict-box light">
+      <div class="tag">BIAS CHECK 02</div>
+      <h2>でも「それ以外は横浜」は違った</h2>
+      <p>川崎は単独世帯率、外国人人口率、情報通信業従業者比率でも横浜を上回る。一方、人口当たり飲食店数は横浜がわずかに多い。二都市は「都会 vs 工業」と二分できるほど単純ではない。</p>
+      <div class="scoreline"><span class="scorepill">川崎が4項目で上</span><span class="scorepill">横浜が飲食店で上</span></div>
+    </article>
+  </section>
+
+  <section class="card method">
+    <div class="card-head"><div><h2>データと方法</h2><div class="sub">発表で聞かれたら、ここだけ説明できれば大丈夫です。</div></div></div>
+    <details open>
+      <summary>使ったSSDSE項目</summary>
+      <table class="source-table">
+        <thead><tr><th>項目</th><th>SSDSEコード</th><th>年次</th><th>使い方</th></tr></thead>
+        <tbody>
+          <tr><td>総人口</td><td>A1101</td><td>2020</td><td>外国人人口率・人口当たり飲食店数の分母</td></tr>
+          <tr><td>外国人人口</td><td>A1700</td><td>2020</td><td>外国人人口 ÷ 総人口 × 100</td></tr>
+          <tr><td>一般世帯数</td><td>A710101</td><td>2020</td><td>単独世帯率の分母</td></tr>
+          <tr><td>単独世帯数</td><td>A810105</td><td>2020</td><td>単独世帯数 ÷ 一般世帯数 × 100</td></tr>
+          <tr><td>従業者数（民営）</td><td>C2208</td><td>2021</td><td>産業別従業者比率の分母</td></tr>
+          <tr><td>従業者数（民営）（製造業）</td><td>C220837</td><td>2021</td><td>製造業従業者比率</td></tr>
+          <tr><td>従業者数（民営）（情報通信業）</td><td>C220839</td><td>2021</td><td>情報通信業従業者比率</td></tr>
+          <tr><td>飲食店数</td><td>H6131</td><td>2021</td><td>人口1万人当たりに換算</td></tr>
+        </tbody>
+      </table>
+    </details>
+    <details>
+      <summary>なぜ比率にしたのか</summary>
+      <p>横浜市は川崎市より人口・事業所規模が大きいため、単純な「人数」や「店数」では横浜が有利になる。そこで、世帯に占める割合、総従業者に占める割合、人口1万人当たりなどに変換して比較した。</p>
+    </details>
+    <details>
+      <summary>欠損値・外れ値の扱い</summary>
+      <p>今回抽出した横浜市・川崎市の対象8項目には欠損値がないため、補完・除外は行っていない。2市比較であり、外れ値除去も行っていない。SSDSE-Aは項目ごとに収録年次が異なるため、各指標の年次を明記している。</p>
+    </details>
+    <details>
+      <summary>出典</summary>
+      <p>独立行政法人 統計センター「SSDSE-市区町村（SSDSE-A-2026）」を加工して作成。元データは総務省統計局「統計でみる都道府県・市区町村のすがた（社会・人口統計体系）」等。取得日：2026年8月25日。</p>
+      <p><a href="https://www.nstac.go.jp/use/literacy/ssdse/" target="_blank" rel="noopener">SSDSE公式ページ</a></p>
+    </details>
+  </section>
+
+  <footer>
+    最終演習 / D3.js interactive visualization · データファイル：<code>data/ssdse_yokohama_kawasaki.csv</code>
+  </footer>
+</main>
+
+<script>
+(() => {
+  const YOKO = '#2156d7';
+  const KAWA = '#d33b32';
+  const fmtInt = d3.format(',');
+  const fmt1 = d3.format('.1f');
+  const fmt2 = d3.format('.2f');
+
+  const predictionButtons = document.querySelectorAll('.predict button');
+  predictionButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      predictionButtons.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const pick = btn.dataset.pick;
+      const text = pick === '単純に決められない'
+        ? '予想：「単純に決められない」→ その見方が、データではかなり近い結果になります。'
+        : `予想：「${pick}」→ 下のデータで確かめてみましょう。`;
+      document.getElementById('predictionResult').textContent = text;
+    });
+  });
+
+  function makeMetrics(rows){
+    const y = rows.find(d => d.city === '横浜市');
+    const k = rows.find(d => d.city === '川崎市');
+    const pct = (num, den) => num / den * 100;
+    const per10k = (num, pop) => num / pop * 10000;
+
+    return [
+      {
+        id:'single', group:'life', label:'単独世帯率', short:'一人暮らし',
+        y:pct(y.single_households_2020, y.general_households_2020),
+        k:pct(k.single_households_2020, k.general_households_2020),
+        unit:'%', digits:1, year:'2020',
+        yRaw:`${fmtInt(y.single_households_2020)} / ${fmtInt(y.general_households_2020)} 世帯`,
+        kRaw:`${fmtInt(k.single_households_2020)} / ${fmtInt(k.general_households_2020)} 世帯`,
+        formula:'単独世帯数 ÷ 一般世帯数 × 100',
+        note:'都市型の単身生活の多さを見る。'
+      },
+      {
+        id:'foreign', group:'life', label:'外国人人口率', short:'外国人人口',
+        y:pct(y.foreign_2020, y.population_2020),
+        k:pct(k.foreign_2020, k.population_2020),
+        unit:'%', digits:2, year:'2020',
+        yRaw:`${fmtInt(y.foreign_2020)} / ${fmtInt(y.population_2020)} 人`,
+        kRaw:`${fmtInt(k.foreign_2020)} / ${fmtInt(k.population_2020)} 人`,
+        formula:'外国人人口 ÷ 総人口 × 100',
+        note:'「国際都市」のイメージを人口割合で見る。'
+      },
+      {
+        id:'info', group:'industry', label:'情報通信業従業者比率', short:'IT・情報通信',
+        y:pct(y.info_employees_2021, y.employees_2021),
+        k:pct(k.info_employees_2021, k.employees_2021),
+        unit:'%', digits:1, year:'2021',
+        yRaw:`${fmtInt(y.info_employees_2021)} / ${fmtInt(y.employees_2021)} 人`,
+        kRaw:`${fmtInt(k.info_employees_2021)} / ${fmtInt(k.employees_2021)} 人`,
+        formula:'情報通信業従業者数 ÷ 民営従業者数 × 100',
+        note:'工業以外の産業構成も比べる。'
+      },
+      {
+        id:'manufacturing', group:'industry', label:'製造業従業者比率', short:'製造業',
+        y:pct(y.manufacturing_employees_2021, y.employees_2021),
+        k:pct(k.manufacturing_employees_2021, k.employees_2021),
+        unit:'%', digits:1, year:'2021',
+        yRaw:`${fmtInt(y.manufacturing_employees_2021)} / ${fmtInt(y.employees_2021)} 人`,
+        kRaw:`${fmtInt(k.manufacturing_employees_2021)} / ${fmtInt(k.employees_2021)} 人`,
+        formula:'製造業従業者数 ÷ 民営従業者数 × 100',
+        note:'「川崎＝工業」というイメージを直接検証。'
+      },
+      {
+        id:'restaurants', group:'life', label:'人口1万人当たり飲食店数', short:'飲食店',
+        y:per10k(y.restaurants_2021, y.population_2020),
+        k:per10k(k.restaurants_2021, k.population_2020),
+        unit:'店/万人', digits:1, year:'2021※人口は2020',
+        yRaw:`${fmtInt(y.restaurants_2021)} 店 / ${fmtInt(y.population_2020)} 人`,
+        kRaw:`${fmtInt(k.restaurants_2021)} 店 / ${fmtInt(k.population_2020)} 人`,
+        formula:'飲食店数 ÷ 総人口 × 10,000',
+        note:'市の人口差を補正して「店の密度」を見る。'
+      }
+    ].map((d,i) => ({...d, round:i+1, ratio:d.k/d.y*100, winner:d.k>d.y?'川崎市':'横浜市'}));
+  }
+
+  function displayValue(metric, v){
+    const n = metric.digits === 2 ? fmt2(v) : fmt1(v);
+    return `${n}${metric.unit === '%' ? '%' : ' '+metric.unit}`;
+  }
+
+  function renderCards(metrics){
+    d3.select('#metricCards')
+      .selectAll('article.metric-card')
+      .data(metrics, d => d.id)
+      .join(
+        enter => enter.append('article').attr('class', d => `metric-card ${d.winner==='川崎市'?'kawa-win':'yoko-win'}`),
+        update => update.attr('class', d => `metric-card ${d.winner==='川崎市'?'kawa-win':'yoko-win'}`),
+        exit => exit.remove()
+      )
+      .html(d => `
+        <div class="round">ROUND ${d.round} · ${d.year}</div>
+        <h3>${d.short}</h3>
+        <div class="city-values">
+          <div class="city-value"><div class="n">横浜市</div><div class="v">${displayValue(d,d.y)}</div></div>
+          <div class="city-value"><div class="n">川崎市</div><div class="v">${displayValue(d,d.k)}</div></div>
+        </div>
+        <div class="winner">${d.winner} が高い · 川崎/横浜 = ${fmt1(d.ratio)}%</div>
+      `);
+  }
+
+  function renderRatioChart(allMetrics, filter='all'){
+    const wrap = d3.select('#ratioChart');
+    const tip = wrap.select('.tooltip');
+    const metrics = filter === 'all' ? allMetrics : allMetrics.filter(d => d.group === filter);
+
+    wrap.selectAll('svg').remove();
+
+    const width = 1020;
+    const rowH = 72;
+    const margin = {top:50,right:75,bottom:42,left:190};
+    const height = margin.top + margin.bottom + rowH * metrics.length;
+    const svg = wrap.append('svg').attr('viewBox', `0 0 ${width} ${height}`).attr('aria-label','横浜市と川崎市の指標比率チャート');
+
+    const ratios = allMetrics.map(d => d.ratio);
+    const lo = Math.min(80, Math.floor((d3.min(ratios)-8)/10)*10);
+    const hi = Math.max(160, Math.ceil((d3.max(ratios)+8)/10)*10);
+    const x = d3.scaleLinear().domain([lo,hi]).range([margin.left,width-margin.right]);
+    const y = d3.scaleBand().domain(metrics.map(d=>d.id)).range([margin.top,height-margin.bottom]).paddingInner(.28);
+
+    const axis = d3.axisTop(x).ticks(8).tickFormat(d=>`${d}`);
+    svg.append('g').attr('class','axis').attr('transform',`translate(0,${margin.top-16})`).call(axis);
+    svg.append('text').attr('x',x(100)).attr('y',16).attr('text-anchor','middle').attr('fill','#747983').attr('font-size',10).text('100 = 同じ水準');
+    svg.append('text').attr('x',margin.left).attr('y',16).attr('text-anchor','start').attr('fill',YOKO).attr('font-size',10).attr('font-weight',800).text('← 横浜が高い');
+    svg.append('text').attr('x',width-margin.right).attr('y',16).attr('text-anchor','end').attr('fill',KAWA).attr('font-size',10).attr('font-weight',800).text('川崎が高い →');
+    svg.append('line').attr('class','parity').attr('x1',x(100)).attr('x2',x(100)).attr('y1',margin.top-10).attr('y2',height-margin.bottom+4);
+
+    const rows = svg.append('g').selectAll('g.metric-row').data(metrics,d=>d.id).join('g').attr('class','metric-row').attr('transform',d=>`translate(0,${y(d.id)})`);
+
+    rows.append('line').attr('class','row-guide').attr('x1',margin.left).attr('x2',width-margin.right).attr('y1',y.bandwidth()/2).attr('y2',y.bandwidth()/2);
+    rows.append('text').attr('class','metric-label').attr('x',margin.left-14).attr('y',y.bandwidth()/2-3).attr('text-anchor','end').text(d=>d.short);
+    rows.append('text').attr('class','metric-note').attr('x',margin.left-14).attr('y',y.bandwidth()/2+13).attr('text-anchor','end').text(d=>d.year);
+
+    rows.append('line')
+      .attr('x1',x(100)).attr('x2',d=>x(d.ratio)).attr('y1',y.bandwidth()/2).attr('y2',y.bandwidth()/2)
+      .attr('stroke',d=>d.ratio>=100?KAWA:YOKO).attr('stroke-width',6).attr('stroke-linecap','round').attr('opacity',.42);
+
+    rows.append('circle')
+      .attr('cx',d=>x(d.ratio)).attr('cy',y.bandwidth()/2).attr('r',10)
+      .attr('fill',d=>d.ratio>=100?KAWA:YOKO).attr('stroke','#fff').attr('stroke-width',3)
+      .style('cursor','help')
+      .on('mousemove',(event,d)=>{
+        const [mx,my] = d3.pointer(event, wrap.node());
+        tip.style('opacity',1).style('left',`${mx}px`).style('top',`${my}px`)
+          .html(`<div class="tt-title">${d.label}</div>
+            <div class="tt-grid"><span>横浜市</span><strong>${displayValue(d,d.y)}</strong><span>川崎市</span><strong>${displayValue(d,d.k)}</strong><span>川崎/横浜</span><strong>${fmt1(d.ratio)}%</strong></div>
+            <div class="tt-note">横浜：${d.yRaw}<br>川崎：${d.kRaw}<br>${d.formula}</div>`);
+      })
+      .on('mouseleave',()=>tip.style('opacity',0));
+
+    rows.append('text').attr('class','ratio-label')
+      .attr('x',d=>x(d.ratio)+(d.ratio>=100?15:-15)).attr('y',y.bandwidth()/2+4)
+      .attr('text-anchor',d=>d.ratio>=100?'start':'end')
+      .attr('fill',d=>d.ratio>=100?KAWA:YOKO)
+      .text(d=>`${fmt1(d.ratio)}%`);
+  }
+
+  d3.csv('data/ssdse_yokohama_kawasaki.csv', d => ({
+    city:d.city,
+    region_code:d.region_code,
+    population_2020:+d.population_2020,
+    foreign_2020:+d.foreign_2020,
+    general_households_2020:+d.general_households_2020,
+    single_households_2020:+d.single_households_2020,
+    employees_2021:+d.employees_2021,
+    manufacturing_employees_2021:+d.manufacturing_employees_2021,
+    info_employees_2021:+d.info_employees_2021,
+    restaurants_2021:+d.restaurants_2021
+  })).then(rows => {
+    const metrics = makeMetrics(rows);
+    renderCards(metrics);
+    renderRatioChart(metrics,'all');
+
+    document.querySelectorAll('.seg button').forEach(btn => {
+      btn.addEventListener('click',()=>{
+        document.querySelectorAll('.seg button').forEach(b=>b.classList.remove('active'));
+        btn.classList.add('active');
+        renderRatioChart(metrics,btn.dataset.filter);
+      });
+    });
+  }).catch(err => {
+    console.error(err);
+    document.getElementById('loadError').style.display = 'block';
+  });
+})();
+</script>
+</body>
+</html>
